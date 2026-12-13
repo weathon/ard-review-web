@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ARD-Review — Calibrated ICLR AI Reviewer</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>ARD-Review: Calibrated ICLR Paper Reviewer</h1>
+        <p>Harsh Critic &rarr; Merger + 10,000 ICLR 2026 Anchor Calibration &middot; Powered by <code>DeepSeek-V4.1-Flash</code></p>
+      </div>
+      <div class="auth-box" id="quotaBox">
+        <a class="btn-secondary" href="https://github.com/weathon/ARD-Review" target="_blank" rel="noopener" style="text-decoration: none;">GitHub Repo</a>
+        <span id="communityPill" class="user-pill hidden">Demo Reviews: 0</span>
+        <span id="quotaPill" class="user-pill">Checking shared demo budget...</span>
+      </div>
+    </header>
+
+    <div class="grid-2">
+      <div>
+        <div class="card">
+          <h2>1. Upload Paper</h2>
+          <div id="dropzone" class="dropzone">
+            <div><strong>Click to select a PDF</strong> or drag &amp; drop here</div>
+            <div class="file-info" id="fileInfo">Parsed locally in your browser via pdf.js (References stripped automatically)</div>
+            <input id="pdfInput" type="file" accept="application/pdf,.pdf" />
+          </div>
+
+          <label class="field-label" for="textInput">Or paste extracted paper text directly</label>
+          <textarea id="textInput" placeholder="Optional if you uploaded a PDF above..."></textarea>
+
+          <button id="runBtn" class="btn-primary" type="button" disabled>Initializing...</button>
+          <div id="statusBanner" class="status-banner">Initializing reference pools and checking our shared daily demo budget...</div>
+
+          <div class="privacy-note">
+            <strong>Privacy Notice:</strong> Your paper, title, and review text are <strong>never stored</strong> on our server. Only the final numeric score (0–10) is recorded anonymously to count total usage and compute your rank among demo users.
+          </div>
+
+          <div class="meta-badges">
+            <span class="badge">DeepSeek-V4.1-Flash</span>
+            <span class="badge">Xenova/bge-small-en-v1.5 (ONNX)</span>
+            <span class="badge">10k ICLR 2026 Anchors</span>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2>2. Score, User Pool Rank, ICLR 2027 Rank &amp; ICLR 2026 Acceptance Rate</h2>
+          <div id="kpiPlaceholder" style="color: var(--muted); font-size: 0.9rem; margin-bottom: 12px;">
+            Upload a paper and run a review to see your rank among demo users, your placement in the ICLR 2027 DeepSeek-V4.1-Flash pool, and your calibrated ICLR 2026 acceptance probability.
+          </div>
+          <div id="kpiGrid" class="kpi-grid hidden">
+            <div class="kpi">
+              <div class="kpi-label">Predicted Score</div>
+              <div class="kpi-val" id="kpiScore">-</div>
+              <div class="kpi-sub" id="kpiScoreSub">-</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">Demo Users Rank</div>
+              <div class="kpi-val" id="kpiUserRank">-</div>
+              <div class="kpi-sub" id="kpiUserRankSub">-</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">ICLR 2027 Rank</div>
+              <div class="kpi-val" id="kpiRank">-</div>
+              <div class="kpi-sub" id="kpiRankSub">-</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">ICLR 2027 Percentile</div>
+              <div class="kpi-val" id="kpiPct">-</div>
+              <div class="kpi-sub" id="kpiPctSub">-</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">ICLR 2026 P(Accept)</div>
+              <div class="kpi-val" id="kpiAcc">-</div>
+              <div class="kpi-sub" id="kpiAccSub">-</div>
+            </div>
+          </div>
+
+          <div class="charts-grid">
+            <div class="chart-wrap"><canvas id="chart2027"></canvas></div>
+            <div class="chart-wrap"><canvas id="chart2026"></canvas></div>
+          </div>
+          <div id="communityChartWrap" class="chart-wrap hidden" style="margin-top: 14px; height: 220px;">
+            <canvas id="chartCommunity"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div id="reviewTitleBanner" class="review-title-banner hidden">
+        <div class="review-title-eyebrow">REVIEWED PAPER</div>
+        <h1 id="reviewPaperTitle" class="review-paper-title"></h1>
+      </div>
+      <div class="review-header">
+        <h2 style="margin: 0;">3. Consolidated Peer Review</h2>
+        <div style="display: flex; gap: 8px;">
+          <button id="copyBtn" class="btn-secondary hidden" type="button">Copy Markdown</button>
+          <button id="downloadBtn" class="btn-secondary hidden" type="button">Download .md</button>
+        </div>
+      </div>
+      <div id="reviewOutput" class="prose" style="color: var(--muted);">Your calibrated peer review will appear here once completed.</div>
+    </div>
+
+    <details id="traceDetails">
+      <summary>Live Execution Trace &amp; Phase 1 Harsh Critic Output</summary>
+      <div id="traceBox" class="trace-box">Waiting to start...</div>
+      <div id="harshBox" class="prose hidden" style="margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px;"></div>
+    </details>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
