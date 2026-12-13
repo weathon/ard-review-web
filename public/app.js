@@ -303,6 +303,26 @@ function extractPaperTitle(paperText, pdfMetaTitle, fallbackFilename) {
   return "Untitled Submission";
 }
 
+function resetReviewResults(reviewPlaceholderText = "Your calibrated peer review will appear here once completed.", clearTitle = true) {
+  kpiGrid.classList.add("hidden");
+  kpiPlaceholder.classList.remove("hidden");
+  if (clearTitle) {
+    reviewTitleBanner.classList.add("hidden");
+    reviewPaperTitle.textContent = "";
+    lastReviewedTitle = "";
+  }
+  lastReviewMarkdown = "";
+  reviewOutput.style.color = "var(--muted)";
+  reviewOutput.textContent = reviewPlaceholderText;
+  copyBtn.classList.add("hidden");
+  downloadBtn.classList.add("hidden");
+  harshBox.classList.add("hidden");
+  harshBox.innerHTML = "";
+  traceBox.textContent = "Waiting to start...";
+  renderCharts(null);
+  renderCommunityUI(null);
+}
+
 // PDF drag & drop / parsing via pdf.js
 dropzone.addEventListener("click", () => pdfInput.click());
 dropzone.addEventListener("dragover", (e) => {
@@ -319,9 +339,34 @@ dropzone.addEventListener("drop", async (e) => {
 pdfInput.addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   if (file) await handlePdfFile(file);
+  pdfInput.value = "";
+});
+textInput.addEventListener("input", () => {
+  if (isRunning) return;
+  if (parsedPdfText) {
+    parsedPdfText = "";
+    parsedPdfName = "";
+    parsedPdfTitle = "";
+    fileInfo.textContent = "Parsed locally in your browser via pdf.js (References stripped automatically)";
+  }
+  if (!kpiGrid.classList.contains("hidden") || lastReviewMarkdown || !reviewTitleBanner.classList.contains("hidden")) {
+    resetReviewResults();
+    if (!quotaExhausted && !serverMisconfigured) {
+      setStatus("Ready. Click Run Calibrated Review to start.", "ok");
+    }
+  }
 });
 
 async function handlePdfFile(file) {
+  if (isRunning) {
+    setStatus("Please wait for the current review to finish before uploading a new paper.", "error");
+    return;
+  }
+  parsedPdfText = "";
+  parsedPdfName = "";
+  parsedPdfTitle = "";
+  textInput.value = "";
+  resetReviewResults();
   fileInfo.textContent = `Extracting text from ${file.name}...`;
   try {
     const buf = await file.arrayBuffer();
@@ -361,6 +406,9 @@ async function handlePdfFile(file) {
     parsedPdfName = file.name;
     parsedPdfTitle = extractPaperTitle(fullText, pdfMetaTitle, file.name);
     fileInfo.textContent = `Loaded ${file.name} (${pdf.numPages} pages, ${fullText.length.toLocaleString()} chars extracted)`;
+    if (!quotaExhausted && !serverMisconfigured) {
+      setStatus("Paper loaded. Click Run Calibrated Review to start.", "ok");
+    }
   } catch (err) {
     parsedPdfText = "";
     parsedPdfTitle = "";
@@ -958,15 +1006,12 @@ runBtn.addEventListener("click", async () => {
 
   isRunning = true;
   updateRunButton();
+  resetReviewResults("Running calibrated review...", false);
   const displayTitle = parsedPdfText ? parsedPdfTitle || extractPaperTitle(paperText, "", sourceName) : extractPaperTitle(paperText, "", sourceName);
   lastReviewedTitle = displayTitle;
   reviewPaperTitle.textContent = displayTitle;
   reviewTitleBanner.classList.remove("hidden");
   traceBox.textContent = "";
-  harshBox.classList.add("hidden");
-  harshBox.innerHTML = "";
-  copyBtn.classList.add("hidden");
-  downloadBtn.classList.add("hidden");
 
   try {
     appendTrace(`Starting review | Paper: ${sourceName} (${paperText.length.toLocaleString()} chars)`);
