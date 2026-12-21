@@ -4,9 +4,17 @@ import { list, put } from "@vercel/blob";
 const SCORE_PREFIX = "scores/";
 const SCORE_PATH_RE = /^scores\/[a-f0-9]{16,64}_([0-9]+(?:\.[0-9]+)?)\.txt$/;
 
-/** Resolve Vercel Blob token from environment variables. */
-function getBlobToken() {
-  return (process.env.BLOB_READ_WRITE_TOKEN || "").trim();
+/** Resolve Vercel Blob credentials: supports both OIDC (BLOB_STORE_ID) and legacy BLOB_READ_WRITE_TOKEN. */
+function getBlobAuthOptions(req) {
+  const token = (process.env.BLOB_READ_WRITE_TOKEN || "").trim();
+  if (token) return { token };
+
+  const storeId = (process.env.BLOB_STORE_ID || "").trim();
+  if (!storeId) return null;
+
+  const hdr = req.headers["x-vercel-oidc-token"];
+  const oidcToken = (Array.isArray(hdr) ? hdr[0] : hdr || "").trim();
+  return oidcToken ? { storeId, oidcToken } : { storeId };
 }
 
 /** Parse numeric score encoded in a blob pathname (scores/<nonce>_<score>.txt). */
@@ -19,11 +27,11 @@ function parseScoreFromPathname(pathname) {
 }
 
 /** List all anonymous score blobs under scores/ in chronological order without fetching file bodies. */
-async function listAllScores(token) {
+async function listAllScores(authOpts) {
   const items = [];
   let cursor;
   while (true) {
-    const page = await list({ prefix: SCORE_PREFIX, limit: 1000, cursor, token });
+    const page = await list({ prefix: SCORE_PREFIX, limit: 1000, cursor, ...authOpts });
     for (const blob of page.blobs || []) {
       const score = parseScoreFromPathname(blob.pathname);
       if (score !== null) {
@@ -45,14 +53,14 @@ async function listAllScores(token) {
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
-  const token = getBlobToken();
-  if (!token) {
+  const authOpts = getBlobAuthOptions(req);
+  if (!authOpts) {
     return res.status(200).json({ configured: false, count: 0, scores: [] });
   }
 
   if (req.method === "GET") {
     try {
-      const items = await listAllScores(token);
+      const items = await listAllScores(authOpts);
       const scores = items.map((x) => x.score);
       return res.status(200).json({ configured: true, count: scores.length, scores });
     } catch (err) {
@@ -124,7 +132,7 @@ export default async function handler(req, res) {
       addRandomSuffix: false,
       allowOverwrite: false,
       contentType: "text/plain; charset=utf-8",
-      token,
+      ...authOpts,
     });
     recorded = true;
   } catch (err) {
@@ -134,7 +142,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const items = await listAllScores(token);
+    const items = await listAllScores(authOpts);
     const scores = items.map((x) => x.score);
     if (recorded && !items.some((x) => x.pathname === pathname)) {
       scores.push(Number(scoreStr));

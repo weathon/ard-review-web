@@ -10,5 +10,5 @@ Zero-login web app for **ARD-Review**: two-stage calibrated ICLR peer review (**
 ## Deploy on Vercel
 1. Import `weathon/ard-review-web` at [vercel.com/new](https://vercel.com/new) (Framework Preset: `Other`, Build Command: empty).
 2. Add **Environment Variable** `REVIEWER_KEY` (your daily-capped OpenRouter key).
-3. In Vercel Project → **Storage → Create Database → Blob** (Public) and connect it to this project (auto-injects `BLOB_READ_WRITE_TOKEN`).
-4. **Redeploy** so the Serverless Functions pick up `BLOB_READ_WRITE_TOKEN`.
+3. In Vercel Project → **Storage → Create Database → Blob** (Public) and connect it to this project (auto-injects `BLOB_STORE_ID` via OIDC or `BLOB_READ_WRITE_TOKEN`).
+4. **Redeploy** so the Serverless Functions pick up the Blob environment variables.
