@@ -1,58 +1,59 @@
 import crypto from "node:crypto";
+import { list, put } from "@vercel/blob";
 
-const SCORES_KEY = "ard_review:scores:v1";
+const SCORE_PREFIX = "scores/";
+const SCORE_PATH_RE = /^scores\/[a-f0-9]{16,64}_([0-9]+(?:\.[0-9]+)?)\.txt$/;
 
-/** Resolve Upstash Redis REST credentials from either Upstash or Vercel KV env naming. */
-function getRedisConfig() {
-  const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "").trim().replace(/\/+$/, "");
-  const token = (process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || "").trim();
-  if (!url || !token) return null;
-  return { url, token };
+/** Resolve Vercel Blob token from environment variables. */
+function getBlobToken() {
+  return (process.env.BLOB_READ_WRITE_TOKEN || "").trim();
 }
 
-/** Run an array of Redis commands atomically via Upstash REST /pipeline. */
-async function redisPipeline(cfg, commands) {
-  const resp = await fetch(`${cfg.url}/pipeline`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${cfg.token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(commands),
-  });
-  if (!resp.ok) {
-    const txt = await resp.text();
-    throw new Error(`Upstash HTTP ${resp.status}: ${txt.slice(0, 200)}`);
-  }
-  return await resp.json();
+/** Parse numeric score encoded in a blob pathname (scores/<nonce>_<score>.txt). */
+function parseScoreFromPathname(pathname) {
+  const match = SCORE_PATH_RE.exec(String(pathname || ""));
+  if (!match) return null;
+  const val = Number(match[1]);
+  if (!Number.isFinite(val) || val < 0 || val > 10) return null;
+  return val;
 }
 
-/** Parse numeric score list from Redis LRANGE result. */
-function parseScoreList(rawList) {
-  if (!Array.isArray(rawList)) return [];
-  const scores = [];
-  for (const item of rawList) {
-    const val = Number(item);
-    if (Number.isFinite(val) && val >= 0 && val <= 10) {
-      scores.push(val);
+/** List all anonymous score blobs under scores/ in chronological order without fetching file bodies. */
+async function listAllScores(token) {
+  const items = [];
+  let cursor;
+  while (true) {
+    const page = await list({ prefix: SCORE_PREFIX, limit: 1000, cursor, token });
+    for (const blob of page.blobs || []) {
+      const score = parseScoreFromPathname(blob.pathname);
+      if (score !== null) {
+        items.push({
+          pathname: blob.pathname,
+          score,
+          ts: blob.uploadedAt ? new Date(blob.uploadedAt).getTime() : 0,
+        });
+      }
     }
+    if (!page.hasMore || !page.cursor) break;
+    cursor = page.cursor;
   }
-  return scores;
+  items.sort((a, b) => a.ts - b.ts);
+  return items;
 }
 
 /** GET returns anonymous community score pool; POST records one verified numeric score only (zero paper/review data). */
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
-  const cfg = getRedisConfig();
-  if (!cfg) {
+  const token = getBlobToken();
+  if (!token) {
     return res.status(200).json({ configured: false, count: 0, scores: [] });
   }
 
   if (req.method === "GET") {
     try {
-      const results = await redisPipeline(cfg, [["LRANGE", SCORES_KEY, 0, -1]]);
-      const scores = parseScoreList(results?.[0]?.result);
+      const items = await listAllScores(token);
+      const scores = items.map((x) => x.score);
       return res.status(200).json({ configured: true, count: scores.length, scores });
     } catch (err) {
       return res.status(502).json({ configured: true, error: err.message });
@@ -115,23 +116,30 @@ export default async function handler(req, res) {
     return res.status(403).json({ error: "Invalid receipt signature." });
   }
 
+  const pathname = `${SCORE_PREFIX}${nonce}_${scoreStr}.txt`;
+  let recorded = false;
   try {
-    // Ensure each completed review receipt can only be appended once
-    const lockRes = await redisPipeline(cfg, [["SET", `ard_review:nonce:${nonce}`, "1", "EX", 600, "NX"]]);
-    const acquired = lockRes?.[0]?.result === "OK";
-
-    if (acquired) {
-      const pipeRes = await redisPipeline(cfg, [
-        ["RPUSH", SCORES_KEY, scoreStr],
-        ["LRANGE", SCORES_KEY, 0, -1],
-      ]);
-      const scores = parseScoreList(pipeRes?.[1]?.result);
-      return res.status(200).json({ configured: true, recorded: true, count: scores.length, scores });
+    await put(pathname, scoreStr, {
+      access: "public",
+      addRandomSuffix: false,
+      allowOverwrite: false,
+      contentType: "text/plain; charset=utf-8",
+      token,
+    });
+    recorded = true;
+  } catch (err) {
+    if (!/already exists/i.test(String(err?.message || ""))) {
+      return res.status(502).json({ configured: true, error: err.message });
     }
+  }
 
-    const readRes = await redisPipeline(cfg, [["LRANGE", SCORES_KEY, 0, -1]]);
-    const scores = parseScoreList(readRes?.[0]?.result);
-    return res.status(200).json({ configured: true, recorded: false, count: scores.length, scores });
+  try {
+    const items = await listAllScores(token);
+    const scores = items.map((x) => x.score);
+    if (recorded && !items.some((x) => x.pathname === pathname)) {
+      scores.push(Number(scoreStr));
+    }
+    return res.status(200).json({ configured: true, recorded, count: scores.length, scores });
   } catch (err) {
     return res.status(502).json({ configured: true, error: err.message });
   }

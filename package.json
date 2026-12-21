@@ -1,5 +1,8 @@
 {
   "name": "ard-review-web",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
+  }
 }
