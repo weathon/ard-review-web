@@ -128,7 +128,7 @@ export default async function handler(req, res) {
   let recorded = false;
   try {
     await put(pathname, scoreStr, {
-      access: "public",
+      access: "private",
       addRandomSuffix: false,
       allowOverwrite: false,
       contentType: "text/plain; charset=utf-8",
