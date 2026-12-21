@@ -28,6 +28,7 @@ Paper path: ${PAPER_VIRTUAL_PATH}. The paper is not included inline — read it 
 // DOM elements
 const communityPill = document.getElementById("communityPill");
 const quotaPill = document.getElementById("quotaPill");
+const communityWarning = document.getElementById("communityWarning");
 const communityChartWrap = document.getElementById("communityChartWrap");
 const dropzone = document.getElementById("dropzone");
 const pdfInput = document.getElementById("pdfInput");
@@ -67,6 +68,7 @@ let chart2027 = null;
 let chart2026 = null;
 let chartCommunity = null;
 let communityConfigured = false;
+let communityError = null;
 let communityScores = [];
 let isRunning = false;
 
@@ -174,53 +176,88 @@ async function checkDailyBudget() {
 async function loadCommunityPool() {
   try {
     const resp = await fetch("/api/community", { cache: "no-store" });
-    if (!resp.ok) return;
-    const data = await resp.json();
-    communityConfigured = Boolean(data.configured);
+    let data = {};
+    try {
+      data = await resp.json();
+    } catch (_) {}
+    if (!resp.ok) {
+      communityConfigured = false;
+      communityError = data.error || `HTTP ${resp.status}`;
+      renderCommunityUI(null);
+      return;
+    }
+    if (!data.configured) {
+      communityConfigured = false;
+      communityError = "Score pool storage is not configured.";
+      renderCommunityUI(null);
+      return;
+    }
+    communityConfigured = true;
+    communityError = null;
     communityScores = Array.isArray(data.scores) ? data.scores : [];
     renderCommunityUI(null);
-  } catch (_) {}
+  } catch (err) {
+    communityConfigured = false;
+    communityError = err?.message || "Network error";
+    renderCommunityUI(null);
+  }
 }
 
 async function recordCommunityScore(scoreReceipt) {
-  if (!scoreReceipt || !communityConfigured) return;
+  if (!scoreReceipt) return;
   try {
     const resp = await fetch("/api/community", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ receipt: scoreReceipt }),
     });
-    if (!resp.ok) return;
-    const data = await resp.json();
+    let data = {};
+    try {
+      data = await resp.json();
+    } catch (_) {}
+    if (!resp.ok || !data.configured) {
+      communityError = data.error || (!resp.ok ? `HTTP ${resp.status}` : "Score pool storage is not configured.");
+      return;
+    }
+    communityConfigured = true;
+    communityError = null;
     if (Array.isArray(data.scores)) {
       communityScores = data.scores;
     }
-  } catch (_) {}
+  } catch (err) {
+    communityError = err?.message || "Network error";
+  }
 }
 
 function renderCommunityUI(currentScore) {
-  if (!communityConfigured) {
-    communityPill.classList.add("hidden");
+  if (!communityConfigured || communityError) {
+    communityPill.textContent = "Score Pool: Unavailable";
+    communityPill.className = "user-pill warning";
+    communityWarning.textContent = `Warning: Failed to connect to the live demo score pool (${communityError || "unavailable"}). You can still run reviews normally.`;
+    communityWarning.classList.remove("hidden");
     communityChartWrap.classList.add("hidden");
     return;
   }
+  communityWarning.classList.add("hidden");
   communityPill.textContent = `Demo Reviews: ${communityScores.length.toLocaleString()}`;
-  communityPill.classList.remove("hidden");
-  if (communityScores.length === 0) {
-    communityChartWrap.classList.add("hidden");
-    return;
-  }
+  communityPill.className = "user-pill ready";
   communityChartWrap.classList.remove("hidden");
   const binLabels = [];
   const binCounts = [];
   const binColors = [];
-  for (let s = 1.0; s <= 9.0 + 1e-6; s += 0.5) {
+  for (let s = 0.0; s <= 10.0 + 1e-6; s += 0.5) {
     binLabels.push(s.toFixed(1));
     const cnt = communityScores.filter((v) => Math.abs(Math.round(v * 2) / 2 - s) <= 1e-6).length;
     binCounts.push(cnt);
     const isHit = currentScore !== null && Math.abs(Math.round(currentScore * 2) / 2 - s) < 1e-6;
     binColors.push(isHit ? "#dc2626" : "#0f766e");
   }
+  const chartTitle =
+    currentScore !== null
+      ? `Live Demo User Score Pool — This Paper: ${currentScore.toFixed(1)}`
+      : communityScores.length === 0
+        ? "Live Demo User Score Pool (0 Reviews Yet)"
+        : `Live Demo User Score Pool (${communityScores.length} Reviews)`;
   if (chartCommunity) chartCommunity.destroy();
   chartCommunity = new Chart(document.getElementById("chartCommunity"), {
     type: "bar",
@@ -241,13 +278,13 @@ function renderCommunityUI(currentScore) {
       plugins: {
         title: {
           display: true,
-          text: currentScore === null ? `Live Demo User Score Pool (${communityScores.length} Reviews)` : `Live Demo User Score Pool — This Paper: ${currentScore.toFixed(1)}`,
+          text: chartTitle,
         },
         legend: { display: false },
       },
       scales: {
         x: { title: { display: true, text: "Recorded Demo Score (0-10, Score-Only Anonymous Pool)" } },
-        y: { title: { display: true, text: "Submissions" }, beginAtZero: true, ticks: { precision: 0 } },
+        y: { title: { display: true, text: "Submissions" }, beginAtZero: true, suggestedMax: 1, ticks: { precision: 0 } },
       },
     },
   });
@@ -1074,7 +1111,7 @@ Now produce the final consolidated review following your instructions. Cross-che
         document.getElementById("kpiUserRankSub").textContent = `of ${userRank.nPool} users · Top ${userRank.topPct.toFixed(1)}%`;
       } else {
         document.getElementById("kpiUserRank").textContent = communityConfigured ? "#1" : "N/A";
-        document.getElementById("kpiUserRankSub").textContent = communityConfigured ? "First recorded score" : "Upstash Redis not linked";
+        document.getElementById("kpiUserRankSub").textContent = communityConfigured ? "First recorded score" : "Score pool unavailable";
       }
       document.getElementById("kpiRank").textContent = `#${st.rankTop}–#${st.rankBot}`;
       document.getElementById("kpiRankSub").textContent = `of ${st.nPool} (↑${st.nHigher} =${st.nTied} ↓${st.nLower})`;

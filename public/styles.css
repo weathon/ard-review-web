@@ -120,6 +120,12 @@ header {
   color: #991b1b;
 }
 
+.user-pill.warning {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
 .grid-2 {
   display: grid;
   grid-template-columns: 380px 1fr;
@@ -234,6 +240,12 @@ textarea {
   background: #f0fdf4;
   border-color: #bbf7d0;
   color: #166534;
+}
+
+.status-banner.warning {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
 }
 
 .privacy-note {
