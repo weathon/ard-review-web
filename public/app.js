@@ -879,6 +879,20 @@ function map2026To2027(s) {
   return 2.0;
 }
 
+const CAL27_PLATT_A = 0.510612;
+const CAL27_PLATT_B = -3.615203;
+const CAL27_EMPIRICAL_BINS = [
+  { score: 3.0, label: "≤3.0", n: 37, rate: 0.0811 },
+  { score: 3.5, label: "3.5", n: 48, rate: 0.1042 },
+  { score: 4.0, label: "4.0", n: 186, rate: 0.1828 },
+  { score: 4.5, label: "4.5", n: 145, rate: 0.2690 },
+  { score: 5.0, label: "5.0", n: 162, rate: 0.2593 },
+  { score: 5.5, label: "5.5", n: 98, rate: 0.3878 },
+  { score: 6.0, label: "6.0", n: 141, rate: 0.4043 },
+  { score: 6.5, label: "6.5", n: 66, rate: 0.3788 },
+  { score: 7.0, label: "≥7.0", n: 16, rate: 0.1875 },
+];
+
 function sigmoid(z) {
   return 1.0 / (1.0 + Math.exp(-Math.max(-60, Math.min(60, z))));
 }
@@ -901,8 +915,11 @@ function computeStats(score) {
   const score2027 = map2026To2027(score);
 
   const pAccLogistic = sigmoid(statsRef.platt_a * score + statsRef.platt_b);
+  const pAcc2027Logistic = sigmoid(CAL27_PLATT_A * score + CAL27_PLATT_B);
   const roundedS = Math.round(score * 2.0) / 2.0;
   const emp = statsRef.cal26_empirical_bins.find((b) => Math.abs(b.score - roundedS) < 1e-6) || null;
+  const clamped27S = Math.max(3.0, Math.min(7.0, roundedS));
+  const emp27 = CAL27_EMPIRICAL_BINS.find((b) => Math.abs(b.score - clamped27S) < 1e-6) || null;
   return {
     score,
     score2027,
@@ -915,8 +932,10 @@ function computeStats(score) {
     midPct,
     topPct,
     pAccLogistic,
+    pAcc2027Logistic,
     roundedS,
     emp,
+    emp27,
   };
 }
 
@@ -966,21 +985,29 @@ function renderCharts(score) {
     },
   });
 
-  // Chart 2: ICLR 2026 P(Accept | score) logistic curve + empirical bubbles + paper marker
-  const curvePts = [];
+  // Chart 2: Calibrated P(Accept | score) for ICLR 2026 vs ICLR 2027 + empirical bubbles + paper markers
+  const curvePts26 = [];
+  const curvePts27 = [];
   for (let s = 1.0; s <= 8.5 + 1e-6; s += 0.1) {
-    curvePts.push({ x: Number(s.toFixed(2)), y: Number((sigmoid(statsRef.platt_a * s + statsRef.platt_b) * 100.0).toFixed(2)) });
+    const x = Number(s.toFixed(2));
+    curvePts26.push({ x, y: Number((sigmoid(statsRef.platt_a * s + statsRef.platt_b) * 100.0).toFixed(2)) });
+    curvePts27.push({ x, y: Number((sigmoid(CAL27_PLATT_A * s + CAL27_PLATT_B) * 100.0).toFixed(2)) });
   }
-  const empPts = statsRef.cal26_empirical_bins.map((b) => ({
+  const empPts26 = statsRef.cal26_empirical_bins.map((b) => ({
     x: b.score,
     y: Number((b.rate * 100.0).toFixed(2)),
-    r: Math.max(4, Math.min(13, Math.sqrt(b.n) * 0.65)),
+    r: Math.max(4, Math.min(12, Math.sqrt(b.n) * 0.6)),
+  }));
+  const empPts27 = CAL27_EMPIRICAL_BINS.map((b) => ({
+    x: b.score,
+    y: Number((b.rate * 100.0).toFixed(2)),
+    r: Math.max(4, Math.min(11, Math.sqrt(b.n) * 0.65)),
   }));
   const datasets = [
     {
       type: "line",
-      label: "Logistic P(Accept | score)",
-      data: curvePts,
+      label: "ICLR 2026 Logistic",
+      data: curvePts26,
       borderColor: "#2563eb",
       borderWidth: 2.2,
       pointRadius: 0,
@@ -988,21 +1015,49 @@ function renderCharts(score) {
     },
     {
       type: "bubble",
-      label: "Empirical (ICLR 2026)",
-      data: empPts,
-      backgroundColor: "rgba(249, 115, 22, 0.55)",
+      label: "ICLR 2026 Empirical",
+      data: empPts26,
+      backgroundColor: "rgba(249, 115, 22, 0.45)",
       borderColor: "#ea580c",
+    },
+    {
+      type: "line",
+      label: "ICLR 2027 Logistic",
+      data: curvePts27,
+      borderColor: "#7c3aed",
+      borderWidth: 2.2,
+      borderDash: [6, 4],
+      pointRadius: 0,
+      tension: 0.2,
+    },
+    {
+      type: "bubble",
+      label: "ICLR 2027 Empirical",
+      data: empPts27,
+      backgroundColor: "rgba(124, 58, 237, 0.30)",
+      borderColor: "#7c3aed",
     },
   ];
   if (score !== null) {
-    const pPct = Number((sigmoid(statsRef.platt_a * score + statsRef.platt_b) * 100.0).toFixed(1));
+    const pPct26 = Number((sigmoid(statsRef.platt_a * score + statsRef.platt_b) * 100.0).toFixed(1));
+    const pPct27 = Number((sigmoid(CAL27_PLATT_A * score + CAL27_PLATT_B) * 100.0).toFixed(1));
     datasets.push({
       type: "scatter",
-      label: `This Paper (${pPct}%)`,
-      data: [{ x: score, y: pPct }],
+      label: `This Paper 2026 (${pPct26}%)`,
+      data: [{ x: score, y: pPct26 }],
       pointStyle: "star",
       pointRadius: 11,
       backgroundColor: "#dc2626",
+      borderColor: "#111827",
+      borderWidth: 1.5,
+    });
+    datasets.push({
+      type: "scatter",
+      label: `This Paper 2027 (${pPct27}%)`,
+      data: [{ x: score, y: pPct27 }],
+      pointStyle: "rectRot",
+      pointRadius: 8,
+      backgroundColor: "#7c3aed",
       borderColor: "#111827",
       borderWidth: 1.5,
     });
@@ -1017,9 +1072,9 @@ function renderCharts(score) {
       plugins: {
         title: {
           display: true,
-          text: "ICLR 2026 P(Accept | Agent Score)",
+          text: "Calibrated P(Accept | Score): ICLR 2026 vs. 2027",
         },
-        legend: { labels: { boxWidth: 12, font: { size: 11 } } },
+        legend: { labels: { boxWidth: 11, font: { size: 10 } } },
       },
       scales: {
         x: { type: "linear", min: 1, max: 8.5, title: { display: true, text: "DeepSeek-V4.1-Flash Score (0-10)" } },
@@ -1121,9 +1176,13 @@ Now produce the final consolidated review following your instructions. Cross-che
       document.getElementById("kpiAccSub").textContent = st.emp
         ? `Empirical @ ${st.roundedS.toFixed(1)}: ${(st.emp.rate * 100).toFixed(1)}%`
         : "Logistic calibration fit";
+      document.getElementById("kpiAcc27").textContent = `${(st.pAcc2027Logistic * 100.0).toFixed(1)}%`;
+      document.getElementById("kpiAcc27Sub").textContent = st.emp27
+        ? `Empirical @ ${st.emp27.label}: ${(st.emp27.rate * 100).toFixed(1)}% (weaker separation)`
+        : "Weaker discrimination than 2026";
       renderCharts(score);
       renderCommunityUI(score);
-      setStatus(`Completed! Score: ${st.score.toFixed(1)} (${decision}) | ICLR 2027 Top ${st.topPct.toFixed(1)}% | ICLR 2026 P(Accept) = ${(st.pAccLogistic * 100.0).toFixed(1)}%`, "ok");
+      setStatus(`Completed! Score: ${st.score.toFixed(1)} (${decision}) | ICLR 2027 Top ${st.topPct.toFixed(1)}% | P(Accept): 2026 ${(st.pAccLogistic * 100.0).toFixed(1)}% · 2027 ${(st.pAcc2027Logistic * 100.0).toFixed(1)}%`, "ok");
     } else {
       setStatus("Review completed, but no 0-10 numeric score could be parsed. Inspect the review text below.", "error");
     }
