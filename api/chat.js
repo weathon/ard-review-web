@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 
 const OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL_ID = "deepseek/deepseek-v4.1-flash-1017";
+const MODEL_ID = "deepseek/deepseek-v4.1-flash-1214";
 const ALLOWED_TOOLS = new Set(["read_file", "grep_file", "draft_review", "calibration_search"]);
 const LIMIT_ERR_PATTERN = /(limit|credit|quota|insufficient|exceeded|afford|budget|payment)/i;
 

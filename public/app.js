@@ -103,7 +103,7 @@ function renderQuotaUI() {
     quotaPill.textContent = "Our Daily Demo Budget Reached · Try Tomorrow";
     quotaPill.className = "user-pill exhausted";
   } else {
-    quotaPill.textContent = "Free Demo Budget Available · DeepSeek-V4.1-Flash";
+    quotaPill.textContent = "Free Demo Budget Available · DeepSeek-V4.1-Flash-1214";
     quotaPill.className = "user-pill ready";
   }
   updateRunButton();
@@ -455,7 +455,7 @@ async function handlePdfFile(file) {
 
 async function loadStatsAndDrawInitialCharts() {
   try {
-    const resp = await fetch(`${DATASET_BASE}/stats_ref.json`);
+    const resp = await fetch("./stats_ref_1214.json", { cache: "no-store" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     statsRef = await resp.json();
     renderCharts(null);
@@ -879,55 +879,8 @@ function map2026To2027(s) {
   return 2.0;
 }
 
-const CAL27_PLATT_A = 0.510612;
-const CAL27_PLATT_B = -3.615203;
-const CAL27_EMPIRICAL_BINS = [
-  { score: 3.0, label: "≤3.0", n: 37, rate: 0.0811 },
-  { score: 3.5, label: "3.5", n: 48, rate: 0.1042 },
-  { score: 4.0, label: "4.0", n: 186, rate: 0.1828 },
-  { score: 4.5, label: "4.5", n: 145, rate: 0.2690 },
-  { score: 5.0, label: "5.0", n: 162, rate: 0.2593 },
-  { score: 5.5, label: "5.5", n: 98, rate: 0.3878 },
-  { score: 6.0, label: "6.0", n: 141, rate: 0.4043 },
-  { score: 6.5, label: "6.5", n: 66, rate: 0.3788 },
-  { score: 7.0, label: "≥7.0", n: 16, rate: 0.1875 },
-];
-
 function sigmoid(z) {
   return 1.0 / (1.0 + Math.exp(-Math.max(-60, Math.min(60, z))));
-}
-
-function mergeCal26Bins(rawBins) {
-  if (!Array.isArray(rawBins) || rawBins.length === 0) return [];
-  const buckets = new Map();
-  const order = [3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5];
-  for (const s of order) {
-    buckets.set(s, {
-      score: s,
-      label: s === 3.0 ? "≤3.0" : s === 6.5 ? "≥6.5" : s.toFixed(1),
-      n: 0,
-      n_accept: 0,
-    });
-  }
-  for (const b of rawBins) {
-    const sc = Number(b.score);
-    const n = Number(b.n) || 0;
-    const nAcc =
-      b.n_accept !== undefined && b.n_accept !== null
-        ? Number(b.n_accept)
-        : Math.round((Number(b.rate) || 0) * n);
-    if (!Number.isFinite(sc) || n <= 0) continue;
-    const key = sc <= 3.0 ? 3.0 : sc >= 6.5 ? 6.5 : Math.round(sc * 2.0) / 2.0;
-    const entry = buckets.get(key);
-    if (entry) {
-      entry.n += n;
-      entry.n_accept += nAcc;
-    }
-  }
-  return order
-    .map((s) => buckets.get(s))
-    .filter((b) => b.n > 0)
-    .map((b) => ({ ...b, rate: b.n_accept / b.n }));
 }
 
 function computeStats(score) {
@@ -948,13 +901,12 @@ function computeStats(score) {
   const score2027 = map2026To2027(score);
 
   const pAccLogistic = sigmoid(statsRef.platt_a * score + statsRef.platt_b);
-  const pAcc2027Logistic = sigmoid(CAL27_PLATT_A * score + CAL27_PLATT_B);
+  const pAcc2027Logistic = sigmoid(statsRef.cal27_platt_a * score + statsRef.cal27_platt_b);
   const roundedS = Math.round(score * 2.0) / 2.0;
-  const merged26 = mergeCal26Bins(statsRef.cal26_empirical_bins);
   const clamped26S = Math.max(3.0, Math.min(6.5, roundedS));
-  const emp = merged26.find((b) => Math.abs(b.score - clamped26S) < 1e-6) || null;
+  const emp = statsRef.cal26_empirical_bins.find((b) => Math.abs(b.score - clamped26S) < 1e-6) || null;
   const clamped27S = Math.max(3.0, Math.min(7.0, roundedS));
-  const emp27 = CAL27_EMPIRICAL_BINS.find((b) => Math.abs(b.score - clamped27S) < 1e-6) || null;
+  const emp27 = statsRef.cal27_empirical_bins.find((b) => Math.abs(b.score - clamped27S) < 1e-6) || null;
   return {
     score,
     score2027,
@@ -977,13 +929,13 @@ function computeStats(score) {
 function renderCharts(score) {
   if (!statsRef) return;
 
-  // Chart 1: ICLR 2027 DeepSeek random pool histogram
+  // Chart 1: ICLR 2027 DeepSeek-V4.1-Flash-1214 non-stratified pool histogram
   const binLabels = [];
   const binCounts = [];
   const binColors = [];
-  for (let s = 2.0; s <= 7.0 + 1e-6; s += 0.5) {
+  for (let s = 1.5; s <= 7.5 + 1e-6; s += 0.5) {
     binLabels.push(s.toFixed(1));
-    const cnt = statsRef.pool27_scores.filter((v) => Math.abs(v - s) <= 1e-6).length;
+    const cnt = statsRef.pool27_scores.filter((v) => Math.abs(Math.round(v * 2) / 2 - s) <= 1e-6).length;
     binCounts.push(cnt);
     const isHit = score !== null && Math.abs(Math.round(score * 2) / 2 - s) < 1e-6;
     binColors.push(isHit ? "#dc2626" : "#4c78a8");
@@ -1009,33 +961,32 @@ function renderCharts(score) {
       plugins: {
         title: {
           display: true,
-          text: score === null ? "ICLR 2027 Non-Stratified Score Pool" : `ICLR 2027 Non-Stratified Pool — This Paper: ${score.toFixed(1)}`,
+          text: score === null ? "ICLR 2027 Non-Stratified Pool (1214)" : `ICLR 2027 Pool (1214) — This Paper: ${score.toFixed(1)}`,
         },
         legend: { display: false },
       },
       scales: {
-        x: { title: { display: true, text: "DeepSeek-V4.1-Flash Score (0-10)" } },
+        x: { title: { display: true, text: "DeepSeek-V4.1-Flash-1214 Score (0-10)" } },
         y: { title: { display: true, text: "Paper Count" }, beginAtZero: true },
       },
     },
   });
 
-  // Chart 2: Non-stratified calibrated P(Accept | score) for ICLR 2026 vs ICLR 2027
+  // Chart 2: Non-stratified calibrated P(Accept | score) for ICLR 2026 vs ICLR 2027 (1214)
   const curvePts26 = [];
   const curvePts27 = [];
   for (let s = 2.0; s <= 7.5 + 1e-6; s += 0.1) {
     const x = Number(s.toFixed(2));
     curvePts26.push({ x, y: Number((sigmoid(statsRef.platt_a * s + statsRef.platt_b) * 100.0).toFixed(2)) });
-    curvePts27.push({ x, y: Number((sigmoid(CAL27_PLATT_A * s + CAL27_PLATT_B) * 100.0).toFixed(2)) });
+    curvePts27.push({ x, y: Number((sigmoid(statsRef.cal27_platt_a * s + statsRef.cal27_platt_b) * 100.0).toFixed(2)) });
   }
-  const merged26 = mergeCal26Bins(statsRef.cal26_empirical_bins);
-  const empPts26 = merged26.map((b) => ({
+  const empPts26 = statsRef.cal26_empirical_bins.map((b) => ({
     x: b.score,
     y: Number((b.rate * 100.0).toFixed(2)),
-    r: Math.max(5, Math.min(11, Math.sqrt(b.n) * 0.55)),
+    r: Math.max(4.5, Math.min(10, Math.sqrt(b.n) * 0.9)),
     binLabel: b.label,
   }));
-  const empPts27 = CAL27_EMPIRICAL_BINS.map((b) => ({
+  const empPts27 = statsRef.cal27_empirical_bins.map((b) => ({
     x: b.score,
     y: Number((b.rate * 100.0).toFixed(2)),
     r: Math.max(4, Math.min(10, Math.sqrt(b.n) * 0.62)),
@@ -1078,7 +1029,7 @@ function renderCharts(score) {
   ];
   if (score !== null) {
     const pPct26 = Number((sigmoid(statsRef.platt_a * score + statsRef.platt_b) * 100.0).toFixed(1));
-    const pPct27 = Number((sigmoid(CAL27_PLATT_A * score + CAL27_PLATT_B) * 100.0).toFixed(1));
+    const pPct27 = Number((sigmoid(statsRef.cal27_platt_a * score + statsRef.cal27_platt_b) * 100.0).toFixed(1));
     datasets.push({
       type: "scatter",
       label: `This Paper 2026 (${pPct26}%)`,
@@ -1110,12 +1061,12 @@ function renderCharts(score) {
       plugins: {
         title: {
           display: true,
-          text: "Non-Stratified P(Accept | Score): ICLR 2026 vs. 2027",
+          text: "Non-Stratified P(Accept | Score): ICLR 2026 vs. 2027 (1214)",
         },
         legend: { labels: { boxWidth: 11, font: { size: 10 } } },
       },
       scales: {
-        x: { type: "linear", min: 2.0, max: 7.5, title: { display: true, text: "DeepSeek-V4.1-Flash Score (0-10)" } },
+        x: { type: "linear", min: 2.0, max: 7.5, title: { display: true, text: "DeepSeek-V4.1-Flash-1214 Score (0-10)" } },
         y: { min: 0, max: 100, title: { display: true, text: "Accept Rate (%)" } },
       },
     },
