@@ -486,3 +486,163 @@ details summary {
 .hidden {
   display: none !important;
 }
+
+.bench-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.bench-subtitle {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.bench-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.bench-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 780px) {
+  .bench-kpis {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bench-kpi {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+}
+
+.bench-kpi-val {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.bench-kpi-val.accent-green {
+  color: #059669;
+}
+
+.bench-kpi-val.accent-blue {
+  color: #2563eb;
+}
+
+.bench-kpi-val.accent-purple {
+  color: #7c3aed;
+}
+
+.bench-kpi-label {
+  margin-top: 3px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.bench-kpi-sub {
+  margin-top: 2px;
+  font-size: 0.77rem;
+  color: var(--muted);
+}
+
+.bench-tables-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .bench-tables-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bench-table-title {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.bench-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  background: #fff;
+}
+
+.bench-table th,
+.bench-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.bench-table thead th {
+  background: #f8fafc;
+  font-weight: 700;
+  color: var(--muted);
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.bench-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.bench-table th.num,
+.bench-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.bench-table tr.row-ref td {
+  background: #f8fafc;
+  color: var(--muted);
+}
+
+.bench-table tr.row-sep td {
+  border-top: 2px solid #cbd5e1;
+}
+
+.bench-table tr.row-ours td {
+  background: #eff6ff;
+}
+
+.bench-table tr.row-ours-top td {
+  background: #ecfdf5;
+}
+
+.bench-table tr.row-muted td {
+  color: #94a3b8;
+}
+
+.bench-footnote {
+  margin: 12px 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.5;
+}

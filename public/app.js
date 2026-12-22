@@ -897,6 +897,39 @@ function sigmoid(z) {
   return 1.0 / (1.0 + Math.exp(-Math.max(-60, Math.min(60, z))));
 }
 
+function mergeCal26Bins(rawBins) {
+  if (!Array.isArray(rawBins) || rawBins.length === 0) return [];
+  const buckets = new Map();
+  const order = [3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5];
+  for (const s of order) {
+    buckets.set(s, {
+      score: s,
+      label: s === 3.0 ? "≤3.0" : s === 6.5 ? "≥6.5" : s.toFixed(1),
+      n: 0,
+      n_accept: 0,
+    });
+  }
+  for (const b of rawBins) {
+    const sc = Number(b.score);
+    const n = Number(b.n) || 0;
+    const nAcc =
+      b.n_accept !== undefined && b.n_accept !== null
+        ? Number(b.n_accept)
+        : Math.round((Number(b.rate) || 0) * n);
+    if (!Number.isFinite(sc) || n <= 0) continue;
+    const key = sc <= 3.0 ? 3.0 : sc >= 6.5 ? 6.5 : Math.round(sc * 2.0) / 2.0;
+    const entry = buckets.get(key);
+    if (entry) {
+      entry.n += n;
+      entry.n_accept += nAcc;
+    }
+  }
+  return order
+    .map((s) => buckets.get(s))
+    .filter((b) => b.n > 0)
+    .map((b) => ({ ...b, rate: b.n_accept / b.n }));
+}
+
 function computeStats(score) {
   const pool = statsRef.pool27_scores;
   const nPool = pool.length;
@@ -917,7 +950,9 @@ function computeStats(score) {
   const pAccLogistic = sigmoid(statsRef.platt_a * score + statsRef.platt_b);
   const pAcc2027Logistic = sigmoid(CAL27_PLATT_A * score + CAL27_PLATT_B);
   const roundedS = Math.round(score * 2.0) / 2.0;
-  const emp = statsRef.cal26_empirical_bins.find((b) => Math.abs(b.score - roundedS) < 1e-6) || null;
+  const merged26 = mergeCal26Bins(statsRef.cal26_empirical_bins);
+  const clamped26S = Math.max(3.0, Math.min(6.5, roundedS));
+  const emp = merged26.find((b) => Math.abs(b.score - clamped26S) < 1e-6) || null;
   const clamped27S = Math.max(3.0, Math.min(7.0, roundedS));
   const emp27 = CAL27_EMPIRICAL_BINS.find((b) => Math.abs(b.score - clamped27S) < 1e-6) || null;
   return {
@@ -974,7 +1009,7 @@ function renderCharts(score) {
       plugins: {
         title: {
           display: true,
-          text: score === null ? "ICLR 2027 DeepSeek-V4.1-Flash Pool" : `ICLR 2027 Pool — This Paper: ${score.toFixed(1)}`,
+          text: score === null ? "ICLR 2027 Non-Stratified Score Pool" : `ICLR 2027 Non-Stratified Pool — This Paper: ${score.toFixed(1)}`,
         },
         legend: { display: false },
       },
@@ -985,23 +1020,26 @@ function renderCharts(score) {
     },
   });
 
-  // Chart 2: Calibrated P(Accept | score) for ICLR 2026 vs ICLR 2027 + empirical bubbles + paper markers
+  // Chart 2: Non-stratified calibrated P(Accept | score) for ICLR 2026 vs ICLR 2027
   const curvePts26 = [];
   const curvePts27 = [];
-  for (let s = 1.0; s <= 8.5 + 1e-6; s += 0.1) {
+  for (let s = 2.0; s <= 7.5 + 1e-6; s += 0.1) {
     const x = Number(s.toFixed(2));
     curvePts26.push({ x, y: Number((sigmoid(statsRef.platt_a * s + statsRef.platt_b) * 100.0).toFixed(2)) });
     curvePts27.push({ x, y: Number((sigmoid(CAL27_PLATT_A * s + CAL27_PLATT_B) * 100.0).toFixed(2)) });
   }
-  const empPts26 = statsRef.cal26_empirical_bins.map((b) => ({
+  const merged26 = mergeCal26Bins(statsRef.cal26_empirical_bins);
+  const empPts26 = merged26.map((b) => ({
     x: b.score,
     y: Number((b.rate * 100.0).toFixed(2)),
-    r: Math.max(4, Math.min(12, Math.sqrt(b.n) * 0.6)),
+    r: Math.max(5, Math.min(11, Math.sqrt(b.n) * 0.55)),
+    binLabel: b.label,
   }));
   const empPts27 = CAL27_EMPIRICAL_BINS.map((b) => ({
     x: b.score,
     y: Number((b.rate * 100.0).toFixed(2)),
-    r: Math.max(4, Math.min(11, Math.sqrt(b.n) * 0.65)),
+    r: Math.max(4, Math.min(10, Math.sqrt(b.n) * 0.62)),
+    binLabel: b.label,
   }));
   const datasets = [
     {
@@ -1072,12 +1110,12 @@ function renderCharts(score) {
       plugins: {
         title: {
           display: true,
-          text: "Calibrated P(Accept | Score): ICLR 2026 vs. 2027",
+          text: "Non-Stratified P(Accept | Score): ICLR 2026 vs. 2027",
         },
         legend: { labels: { boxWidth: 11, font: { size: 10 } } },
       },
       scales: {
-        x: { type: "linear", min: 1, max: 8.5, title: { display: true, text: "DeepSeek-V4.1-Flash Score (0-10)" } },
+        x: { type: "linear", min: 2.0, max: 7.5, title: { display: true, text: "DeepSeek-V4.1-Flash Score (0-10)" } },
         y: { min: 0, max: 100, title: { display: true, text: "Accept Rate (%)" } },
       },
     },
@@ -1174,12 +1212,12 @@ Now produce the final consolidated review following your instructions. Cross-che
       document.getElementById("kpiPctSub").textContent = `Top ${st.topPct.toFixed(1)}% in ICLR 2027`;
       document.getElementById("kpiAcc").textContent = `${(st.pAccLogistic * 100.0).toFixed(1)}%`;
       document.getElementById("kpiAccSub").textContent = st.emp
-        ? `Empirical @ ${st.roundedS.toFixed(1)}: ${(st.emp.rate * 100).toFixed(1)}%`
-        : "Logistic calibration fit";
+        ? `Empirical @ ${st.emp.label}: ${(st.emp.rate * 100).toFixed(1)}%`
+        : "Non-stratified logistic fit";
       document.getElementById("kpiAcc27").textContent = `${(st.pAcc2027Logistic * 100.0).toFixed(1)}%`;
       document.getElementById("kpiAcc27Sub").textContent = st.emp27
-        ? `Empirical @ ${st.emp27.label}: ${(st.emp27.rate * 100).toFixed(1)}% (weaker separation)`
-        : "Weaker discrimination than 2026";
+        ? `Empirical @ ${st.emp27.label}: ${(st.emp27.rate * 100).toFixed(1)}%`
+        : "Non-stratified logistic fit";
       renderCharts(score);
       renderCommunityUI(score);
       setStatus(`Completed! Score: ${st.score.toFixed(1)} (${decision}) | ICLR 2027 Top ${st.topPct.toFixed(1)}% | P(Accept): 2026 ${(st.pAccLogistic * 100.0).toFixed(1)}% · 2027 ${(st.pAcc2027Logistic * 100.0).toFixed(1)}%`, "ok");
